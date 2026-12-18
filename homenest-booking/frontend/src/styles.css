@@ -39,6 +39,7 @@ button {
   font-weight: 600;
 }
 button.secondary { background: #475569; margin-right: 4px; }
+button.danger { background: #dc2626; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
 th { background: #f1f5f9; }
@@ -51,3 +52,18 @@ th { background: #f1f5f9; }
 .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .card-header h3 { margin: 0; }
 .muted { color: #64748b; font-size: 14px; margin: 4px 0 0; }
+.sub-note { font-size: 12px; color: #64748b; margin-top: 2px; }
+.report-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+.stat-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+.stat-label { font-size: 12px; color: #64748b; margin-bottom: 4px; }
+.stat-value { font-size: 16px; font-weight: 700; color: #0f766e; }

@@ -1,6 +1,8 @@
 package com.homenest.service;
 
+import com.homenest.dto.ChangeRoomRequest;
 import com.homenest.dto.CreateBookingRequest;
+import com.homenest.dto.DailyReportResponse;
 import com.homenest.exception.ApiException;
 import com.homenest.model.Booking;
 import com.homenest.model.BookingStatus;
@@ -204,6 +206,93 @@ public class BookingService {
 
     List<DateChangeLog> history = dateChangeLogRepository.findByBookingIdOrderByIdAsc(bookingId);
     return Map.of("booking", saved, "fee", fee, "history", history);
+  }
+
+  @Transactional
+  public Map<String, Object> cancelBooking(Long bookingId) {
+    Booking booking = findBooking(bookingId);
+    if (booking.getStatus() != BookingStatus.BOOKED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only BOOKED bookings can be cancelled");
+    }
+    LocalDate today = getToday();
+    if (booking.getCheckInDate().isBefore(today)) {
+      throw new ApiException(HttpStatus.CONFLICT, "Cannot cancel a booking whose check-in date has already passed");
+    }
+
+    long nights = ChronoUnit.DAYS.between(booking.getCheckInDate(), booking.getCheckOutDate());
+    long noticeDays = ChronoUnit.DAYS.between(today, booking.getCheckInDate());
+    int rawPenaltyNights = noticeDays >= FREE_NOTICE_DAYS ? 0 : (noticeDays >= MIDDLE_NOTICE_DAYS ? 1 : 2);
+    int penaltyNights = (int) Math.min(rawPenaltyNights, nights);
+
+    int cancelFee = penaltyNights * booking.getNightlyRate();
+    int refundAmount = booking.getRoomCharge() - cancelFee;
+
+    booking.setCancelFee(cancelFee);
+    booking.setRefundAmount(refundAmount);
+    booking.setStatus(BookingStatus.CANCELLED);
+    booking.setCancelledDate(today);
+    Booking saved = bookingRepository.save(booking);
+
+    return Map.of("booking", saved, "cancelFee", cancelFee, "refundAmount", refundAmount);
+  }
+
+  /**
+   * Self-decided rule (Section 4.3): allows changing to another available room of the same RoomType
+   * for BOOKED or CHECKED_IN bookings while preserving original nightlyRate, roomCharge, and changeCount.
+   */
+  @Transactional
+  public Map<String, Object> changeRoom(Long bookingId, ChangeRoomRequest request) {
+    Booking booking = findBooking(bookingId);
+    if (request == null || request.getNewRoomId() == null) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "newRoomId is required");
+    }
+    if (booking.getStatus() != BookingStatus.BOOKED && booking.getStatus() != BookingStatus.CHECKED_IN) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only BOOKED or CHECKED_IN bookings can change rooms");
+    }
+    Room targetRoom = roomRepository.findById(request.getNewRoomId())
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Target room not found"));
+    Room currentRoom = booking.getRoom();
+    if (targetRoom.getId().equals(currentRoom.getId())) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "newRoomId must differ from the current room");
+    }
+    if (targetRoom.getRoomType() != currentRoom.getRoomType()) {
+      throw new ApiException(HttpStatus.CONFLICT, "Target room must have the same roomType as the current room");
+    }
+    if (hasConflict(targetRoom.getId(), booking.getId(), booking.getCheckInDate(), booking.getCheckOutDate())) {
+      throw new ApiException(HttpStatus.CONFLICT, "Target room is already occupied for these nights");
+    }
+
+    Long previousRoomId = currentRoom.getId();
+    booking.setRoom(targetRoom);
+    Booking saved = bookingRepository.save(booking);
+    return Map.of("booking", saved, "previousRoomId", previousRoomId, "newRoomId", targetRoom.getId());
+  }
+
+  public DailyReportResponse getDailyReport(String rawDate) {
+    LocalDate reportDate = parseStrictDate(rawDate, "date");
+    List<Booking> allBookings = bookingRepository.findAllByOrderByIdAsc();
+
+    List<Booking> occupiedBookings = allBookings.stream()
+        .filter(b -> b.getStatus() != BookingStatus.CANCELLED)
+        .filter(b -> !b.getCheckInDate().isAfter(reportDate) && b.getCheckOutDate().isAfter(reportDate))
+        .toList();
+
+    int occupiedRooms = occupiedBookings.size();
+    int totalRooms = (int) roomRepository.count();
+    int occupancyRate = totalRooms == 0 ? 0 : (int) Math.round((occupiedRooms * 100.0) / totalRooms);
+    int roomRevenue = occupiedBookings.stream().mapToInt(Booking::getNightlyRate).sum();
+    int cancellationPenalty = allBookings.stream()
+        .filter(b -> b.getStatus() == BookingStatus.CANCELLED && reportDate.equals(b.getCancelledDate()))
+        .mapToInt(Booking::getCancelFee)
+        .sum();
+
+    return new DailyReportResponse(
+        reportDate.toString(),
+        occupiedRooms,
+        totalRooms,
+        occupancyRate,
+        roomRevenue,
+        cancellationPenalty);
   }
 
   public Booking createBooking(CreateBookingRequest request) {
