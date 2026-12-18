@@ -45,3 +45,9 @@ th { background: #f1f5f9; }
 .banner { padding: 10px; border-radius: 6px; margin-bottom: 12px; }
 .banner.ok { background: #dcfce7; color: #166534; }
 .banner.err { background: #fee2e2; color: #991b1b; }
+.actions-cell { display: flex; flex-wrap: wrap; gap: 6px; }
+.actions-cell button { padding: 5px 8px; font-size: 12px; margin-right: 0; }
+.inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.card-header h3 { margin: 0; }
+.muted { color: #64748b; font-size: 14px; margin: 4px 0 0; }
