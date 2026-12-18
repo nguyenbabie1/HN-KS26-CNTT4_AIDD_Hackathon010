@@ -57,13 +57,27 @@ public class BookingService {
     return roomRepository.findAllByOrderByIdAsc();
   }
 
-  public List<Booking> listBookings(String statusFilter, String dateFilter) {
+  public List<Booking> listBookings(String statusFilter, String minNightsFilter, String dateFilter) {
     BookingStatus status = null;
     if (statusFilter != null && !statusFilter.isEmpty()) {
       try {
         status = BookingStatus.valueOf(statusFilter);
       } catch (IllegalArgumentException ex) {
         throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid status filter");
+      }
+    }
+    Integer minNights = null;
+    if (minNightsFilter != null && !minNightsFilter.isEmpty()) {
+      if (!minNightsFilter.matches("^\\d+$")) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, "minNights must be an integer >= 1");
+      }
+      try {
+        minNights = Integer.parseInt(minNightsFilter);
+      } catch (NumberFormatException ex) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, "minNights must be an integer >= 1");
+      }
+      if (minNights < 1) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, "minNights must be an integer >= 1");
       }
     }
     LocalDate date = null;
@@ -76,13 +90,39 @@ public class BookingService {
       final BookingStatus targetStatus = status;
       bookings = bookings.stream().filter(b -> b.getStatus() == targetStatus).toList();
     }
+    if (minNights != null) {
+      final int targetMinNights = minNights;
+      bookings = bookings.stream()
+          .filter(b -> ChronoUnit.DAYS.between(b.getCheckInDate(), b.getCheckOutDate()) >= targetMinNights)
+          .toList();
+    }
     if (date != null) {
       final LocalDate targetDate = date;
       bookings = bookings.stream()
-          .filter(b -> b.getCheckInDate().isBefore(targetDate) && b.getCheckOutDate().isAfter(targetDate))
+          .filter(b -> !b.getCheckInDate().isAfter(targetDate) && b.getCheckOutDate().isAfter(targetDate))
           .toList();
     }
     return bookings;
+  }
+
+  private Booking findBooking(Long bookingId) {
+    return bookingRepository.findById(bookingId)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Booking not found"));
+  }
+
+  public Booking checkIn(Long bookingId) {
+    Booking booking = findBooking(bookingId);
+    if (booking.getStatus() != BookingStatus.BOOKED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only BOOKED bookings can be checked in");
+    }
+    LocalDate today = getToday();
+    if (today.isBefore(booking.getCheckInDate()) || !today.isBefore(booking.getCheckOutDate())) {
+      throw new ApiException(
+          HttpStatus.CONFLICT,
+          "Check-in is only allowed from checkInDate up to the day before checkOutDate");
+    }
+    booking.setStatus(BookingStatus.CHECKED_IN);
+    return bookingRepository.save(booking);
   }
 
   private boolean hasConflict(Long roomId, LocalDate checkIn, LocalDate checkOut) {
