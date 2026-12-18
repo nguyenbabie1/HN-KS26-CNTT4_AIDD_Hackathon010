@@ -50,12 +50,13 @@ Tài liệu đặc tả nghiệp vụ chi tiết cho hệ thống `homenest-book
 - Response (`200 OK`): `{ "booking": ..., "fee": <int>, "history": [ ... ] }`.
 - **Thứ tự kiểm tra & Edge cases:**
   1. Tìm booking theo `id`: không tồn tại → `404`.
-  2. Kiểm tra `newCheckInDate`: thiếu, sai định dạng `YYYY-MM-DD`, ngày không tồn tại trên lịch (VD `2026-02-30`), `< TODAY`, hoặc bằng đúng `checkInDate` hiện tại → `400`.
+  2. Kiểm tra `newCheckInDate`: thiếu, sai định dạng `YYYY-MM-DD`, ngày không tồn tại trên lịch (VD `2026-02-30`), hoặc `< TODAY` → `400`.
   3. Trạng thái đơn phải là `BOOKED`; khác `BOOKED` (`CHECKED_IN`, `CHECKED_OUT`, `CANCELLED`) → `409`.
-  4. Ngày nhận phòng hiện tại đã qua (`oldCheckInDate.isBefore(TODAY)`) → `409`. (Đúng ngày `TODAY` vẫn đổi được với `noticeDays = 0`).
-  5. Số lần đổi hiện tại `changeCount >= 2` → `409` (chặn đổi lần 3, VD đơn `#9`).
-  6. Giữ nguyên số đêm: `nights = ChronoUnit.DAYS.between(oldCheckInDate, oldCheckOutDate)`, `newCheckOutDate = newCheckInDate.plusDays(nights)`.
-  7. Kiểm tra trùng phòng: chỉ kiểm tra với các đơn cùng `room_id`, khác `booking.id`, có trạng thái `BOOKED` hoặc `CHECKED_IN`.
+  4. `newCheckInDate` bằng đúng `checkInDate` hiện tại → `400`.
+  5. Ngày nhận phòng hiện tại đã qua (`oldCheckInDate.isBefore(TODAY)`) → `409`. (Đúng ngày `TODAY` vẫn đổi được với `noticeDays = 0`).
+  6. Số lần đổi hiện tại `changeCount >= 2` → `409` (chặn đổi lần 3, VD đơn `#9`).
+  7. Giữ nguyên số đêm: `nights = ChronoUnit.DAYS.between(oldCheckInDate, oldCheckOutDate)`, `newCheckOutDate = newCheckInDate.plusDays(nights)`.
+  8. Kiểm tra trùng phòng: chỉ kiểm tra với các đơn cùng `room_id`, khác `booking.id`, có trạng thái `BOOKED` hoặc `CHECKED_IN`.
      - Nếu có giao đêm (`staysOverlap`) → `409`.
      - Đơn khác `CANCELLED` hoặc `CHECKED_OUT` **không** chặn đổi ngày.
      - Đơn khác nhận phòng đúng `newCheckOutDate` hoặc trả phòng đúng `newCheckInDate` **không** bị coi là trùng.

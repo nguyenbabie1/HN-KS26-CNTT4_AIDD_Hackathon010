@@ -308,6 +308,42 @@ class BookingServiceTest {
 
     // Missing newRoomId -> 400
     assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ApiException.class, () -> bookingService.changeRoom(3L, new ChangeRoomRequest())).getStatus());
+
+    // Target room occupied -> 409; missing room / booking -> 404
+    Room r2 = room(2L, "Room 102", RoomType.STANDARD, 450000);
+    Booking b1 = booking(1L, r1, "2026-12-18", "2026-12-20", BookingStatus.BOOKED);
+    Booking b2 = booking(2L, r2, "2026-12-19", "2026-12-21", BookingStatus.BOOKED);
+    when(bookingRepository.findById(1L)).thenReturn(Optional.of(b1));
+    when(bookingRepository.findById(999L)).thenReturn(Optional.empty());
+    when(roomRepository.findById(2L)).thenReturn(Optional.of(r2));
+    when(roomRepository.findById(999L)).thenReturn(Optional.empty());
+    when(bookingRepository.findByRoomIdAndStatusIn(eq(2L), any())).thenReturn(List.of(b2));
+
+    ChangeRoomRequest reqOccupied = new ChangeRoomRequest();
+    reqOccupied.setNewRoomId(2L);
+    assertEquals(HttpStatus.CONFLICT, assertThrows(ApiException.class, () -> bookingService.changeRoom(1L, reqOccupied)).getStatus());
+
+    ChangeRoomRequest reqMissingRoom = new ChangeRoomRequest();
+    reqMissingRoom.setNewRoomId(999L);
+    assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> bookingService.changeRoom(1L, reqMissingRoom)).getStatus());
+    assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> bookingService.changeRoom(999L, reqOccupied)).getStatus());
+  }
+
+  @Test
+  void getBookingDetail_returnsBookingAndHistoryAndRejectsMissing() {
+    Room r1 = room(1L, "Room 101", RoomType.STANDARD, 400000);
+    Booking b1 = booking(1L, r1, "2026-12-18", "2026-12-20", BookingStatus.BOOKED);
+    DateChangeLog log = new DateChangeLog();
+    log.setId(10L);
+    log.setBookingId(1L);
+    when(bookingRepository.findById(1L)).thenReturn(Optional.of(b1));
+    when(bookingRepository.findById(999L)).thenReturn(Optional.empty());
+    when(dateChangeLogRepository.findByBookingIdOrderByIdAsc(1L)).thenReturn(List.of(log));
+
+    Map<String, Object> detail = bookingService.getBookingDetail(1L);
+    assertSame(b1, detail.get("booking"));
+    assertEquals(1, ((List<?>) detail.get("history")).size());
+    assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class, () -> bookingService.getBookingDetail(999L)).getStatus());
   }
 
   @Test

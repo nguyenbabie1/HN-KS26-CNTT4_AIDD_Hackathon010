@@ -45,7 +45,7 @@ export default function App() {
   const [roomChangeTarget, setRoomChangeTarget] = useState(null);
   const [newRoomId, setNewRoomId] = useState("");
   const [historyView, setHistoryView] = useState(null);
-  const [reportDate, setReportDate] = useState("2026-12-18");
+  const [reportDate, setReportDate] = useState("");
   const [dailyReport, setDailyReport] = useState(null);
 
   async function loadReport(targetDate = reportDate) {
@@ -100,10 +100,16 @@ export default function App() {
     }
   }
 
-  function changeFilter(field, value) {
+  async function changeFilter(field, value) {
     const next = { ...filters, [field]: value };
     setFilters(next);
-    refreshList(next);
+    try {
+      const bookingsData = await fetchBookings(next);
+      setBookings(bookingsData.bookings);
+      setBanner((prev) => (prev?.type === "err" ? null : prev));
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
   }
 
   async function handleCheckIn(bookingId) {
@@ -152,7 +158,8 @@ export default function App() {
     event.preventDefault();
     if (!roomChangeTarget) return;
     try {
-      const data = await changeBookingRoom(roomChangeTarget.id, Number(newRoomId));
+      const targetRoomId = newRoomId ? Number(newRoomId) : null;
+      const data = await changeBookingRoom(roomChangeTarget.id, targetRoomId);
       setBanner({
         type: "ok",
         text: `Đã đổi phòng đơn #${data.booking.id} sang ${data.booking.room?.name} (giữ nguyên giá phòng & số lần đổi ngày)`,
@@ -171,6 +178,8 @@ export default function App() {
         type: "ok",
         text: `Đã huỷ đơn #${data.booking.id} · Phí huỷ: ${money(data.cancelFee)} · Hoàn tiền: ${money(data.refundAmount)}`,
       });
+      if (dateChangeTarget?.id === booking.id) setDateChangeTarget(null);
+      if (roomChangeTarget?.id === booking.id) setRoomChangeTarget(null);
       await refreshList();
     } catch (err) {
       setBanner({ type: "err", text: err.message });
